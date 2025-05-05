@@ -1,0 +1,122 @@
+version: '3.8'
+
+services:
+  consul:
+    image: hashicorp/consul
+    volumes:
+      - consul-data:/consul/data
+    networks:
+      - monitoring-net
+    ports:
+      - '8500:8500'
+      - '8301:8301'
+      - '8300:8300'
+    command: agent -server -bootstrap -ui -client=0.0.0.0
+
+  flask-app1:
+    build: ./app
+    depends_on:
+      - consul
+    networks:
+      - monitoring-net
+    ports:
+      - "5001:5000"
+      - "6001:5001"
+
+    command: >
+      sh -c "sleep 5 && 
+      curl --request PUT --data '{
+        \"ID\": \"flask-service-1\", 
+        \"Name\": \"flask-service\", 
+        \"Address\": \"flask-app1\", 
+        \"Port\": 5000, 
+        \"Check\": {\"HTTP\": \"http://flask-app1:5000/health\", \"Interval\": \"10s\"}
+      }' http://consul:8500/v1/agent/service/register && 
+      python app.py"
+
+  flask-app2:
+    build: ./app
+    depends_on:
+      - consul
+    networks:
+      - monitoring-net
+    ports:
+      - "5002:5000"
+      - "6002:5001"
+
+    command: >
+      sh -c "sleep 5 && 
+      curl --request PUT --data '{
+        \"ID\": \"flask-service-2\", 
+        \"Name\": \"flask-service\", 
+        \"Address\": \"flask-app2\", 
+        \"Port\": 5000, 
+        \"Check\": {\"HTTP\": \"http://flask-app2:5000/health\", \"Interval\": \"10s\"}
+      }' http://consul:8500/v1/agent/service/register && 
+      python app.py"
+
+  flask-app3:
+    build: ./app
+    depends_on:
+      - consul
+    networks:
+      - monitoring-net
+    ports:
+      - "5003:5000"
+      - "6003:5001"
+
+    command: >
+      sh -c "sleep 5 && 
+      curl --request PUT --data '{
+        \"ID\": \"flask-service-3\", 
+        \"Name\": \"flask-service\", 
+        \"Address\": \"flask-app3\", 
+        \"Port\": 5000, 
+        \"Check\": {\"HTTP\": \"http://flask-app3:5000/health\", \"Interval\": \"10s\"}
+      }' http://consul:8500/v1/agent/service/register && 
+      python app.py"
+  influxdb:
+    image: influxdb:latest
+    networks:
+      - monitoring-net
+    volumes:
+      - influxdb:/var/lib/influxdb
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=admin123
+      - DOCKER_INFLUXDB_INIT_ORG=my-org
+      - DOCKER_INFLUXDB_INIT_BUCKET=my-bucket
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=my-token
+    ports:
+      - "8083:8083"
+      - "8086:8086"
+  datacollector:
+    build: ./metric-collector
+    networks:
+      - monitoring-net
+    depends_on:
+      - influxdb
+      - flask-app3
+      - flask-app1
+      - flask-app2
+  grafana:
+    networks:
+      - monitoring-net
+    image: grafana/grafana:latest
+    ports:
+      - 3000:3000
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+    depends_on:
+      - influxdb
+    volumes:
+      - grafana-storage:/var/lib/grafana
+volumes:
+  consul-data:
+  influxdb:
+  grafana-storage:
+
+networks:
+  monitoring-net:
