@@ -1,3 +1,4 @@
+import os
 import time
 import requests
 import aiohttp
@@ -55,7 +56,7 @@ def to_line_protocol(results):
         url = "http://influxdb:8086/api/v2/write?org=my-org&bucket=my-bucket&precision=ns"
         headers = {
             'content-type': 'text/plain',
-            'Authorization': 'Token my-token'
+            'Authorization': f'Token {os.environ["INFLUXDB_TOKEN"]}'
         }
         response = requests.request("POST", url, headers=headers, data='\n'.join(lines))
         response.raise_for_status()
